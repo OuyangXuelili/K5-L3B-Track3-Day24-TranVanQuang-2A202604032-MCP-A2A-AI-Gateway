@@ -1,0 +1,18 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duyệt khiếu nại</title><style>
+body{font:16px/1.5 system-ui;margin:0;color:#172c40;background:#f5f7fa}main{padding:24px;max-width:900px;margin:auto}h1{font-size:26px}section{background:white;border:1px solid #d5dde5;border-radius:8px;padding:18px;margin:16px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}button,select{min-height:44px;padding:8px 14px;border:1px solid #64788c;border-radius:5px}button{background:#174d70;color:white;cursor:pointer}:focus-visible{outline:3px solid #d68b1d}#feedback{min-height:24px;color:#245e41}
+</style><main><h1>Duyệt khiếu nại</h1><p>Kết luận, số tiền và nguồn bằng chứng để kiểm tra trước khi xử lý.</p>
+<section><h2 id="case">Chưa chọn case</h2><p id="assessment"></p><pre id="financial"></pre><pre id="parties"></pre><pre id="conflicts"></pre></section>
+<section><h2>Bằng chứng và agent sử dụng</h2><pre id="evidence" style="max-height:260px;overflow:auto"></pre></section><section><h2>Timeline</h2><pre id="timeline" style="max-height:220px;overflow:auto"></pre></section>
+<label for="reason">Lý do cần rà lại</label> <select id="reason"><option>MANUAL_REVIEW</option><option>SOURCE_CONFLICT</option><option>REFUND_RECHECK</option></select> <button id="flag">Đánh dấu</button><p id="feedback" role="status"></p></main>
+<script>
+let current=null,requestId=0;const pending=new Map();
+function rpc(method,params){const id=++requestId;window.parent.postMessage({jsonrpc:'2.0',id,method,params},'*');return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('Host không phản hồi'))},15000);pending.set(id,{resolve,reject,timeout})})}
+function notify(method,params){window.parent.postMessage({jsonrpc:'2.0',method,params},'*')}
+function render(data){current=data;document.getElementById('case').textContent=data.case_id;document.getElementById('assessment').textContent=data.assessment.primary_issue+' · confidence '+data.assessment.confidence;
+for(const [id,key] of [['financial','financial_resolution'],['parties','responsible_parties'],['conflicts','data_conflicts'],['evidence','evidence_refs'],['timeline','timeline']])document.getElementById(id).textContent=JSON.stringify(data[key],null,2);
+notify('ui/notifications/size-changed',{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight})}
+window.addEventListener('message',event=>{if(event.source!==window.parent)return;const msg=event.data;if(!msg||msg.jsonrpc!=='2.0')return;if(msg.id&&pending.has(msg.id)){const p=pending.get(msg.id);clearTimeout(p.timeout);pending.delete(msg.id);msg.error?p.reject(new Error(msg.error.message)):p.resolve(msg.result)}if(msg.method==='ui/notifications/tool-result'&&msg.params?.structuredContent)render(msg.params.structuredContent)});
+document.getElementById('flag').onclick=async()=>{if(!current)return;try{await rpc('tools/call',{name:'flag_case',arguments:{case_id:current.case_id,reason_code:document.getElementById('reason').value}});document.getElementById('feedback').textContent='Đã đánh dấu để rà lại.'}catch(e){document.getElementById('feedback').textContent=e.message}};
+if(window.parent!==window)rpc('ui/initialize',{protocolVersion:'2026-01-26',appCapabilities:{}}).then(()=>notify('ui/notifications/initialized',{})).catch(e=>document.getElementById('feedback').textContent=e.message);
+</script></html>
